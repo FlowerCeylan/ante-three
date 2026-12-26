@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ante Three</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'><path d='M18 31C9.5 24.5 4.5 18.8 4.5 12.8 4.5 8.4 8 5 12.2 5c2.6 0 4.7 1.5 5.8 3.7C19.1 6.5 21.2 5 23.8 5 28 5 31.5 8.4 31.5 12.8 31.5 18.8 26.5 24.5 18 31Z' fill='%23ef476f' stroke='%231f1a1c' stroke-width='2.8'/></svg>" />
+  <link rel="stylesheet" href="styles.css?v=26" />
+</head>
+<body>
+  <canvas id="fx-canvas" class="fx-canvas" aria-hidden="true"></canvas>
+  <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
+
+  <!-- =====================================================================
+       TITLE SCREEN — Pure Minimalist Flat-Art Cover
+       ===================================================================== -->
+  <section id="view-title" class="view-title">
+    <div class="title-wrap">
+      <button id="btn-title-momo" class="momo-btn title-momo-btn" type="button" title="戳戳阿桃">
+        <span class="title-halo" aria-hidden="true"></span>
+        <img id="title-momo-img" src="assets/momo_idle.png" alt="阿桃" class="momo-sprite momo-bob" />
+      </button>
+
+      <h1 class="title-name">Ante Three</h1>
+      <p id="title-sub" class="title-sub is-empty"></p>
+
+      <div class="title-cta-row">
+        <button id="btn-start" class="ink-btn ink-btn-coral ink-btn-xl" type="button">
+          开始
+        </button>
+        <button id="btn-tutorial-start" class="ink-btn ink-btn-amber ink-btn-lg" type="button">
+          教程
+        </button>
+      </div>
+
+      <div id="title-trophies" class="title-trophies">
+        <div id="title-trophy-row" class="title-trophy-row"></div>
+        <div id="title-record" class="title-record hidden"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       MAIN CLASH TABLE — Breathable Minimalist 3v3 Duel
+       ===================================================================== -->
+  <section id="view-game" class="view-game hidden">
+    <!-- Minimal Floating Top Bar with 6-Stage Conquest Roadmap! -->
+    <header class="top-bar">
+      <div class="top-left">
+        <div id="stage-roadmap" class="stage-roadmap"></div>
+        <div id="gimmick-pill" class="gimmick-pill hidden">
+          <span id="gimmick-tag" class="gimmick-tag"></span>
+          <span id="gimmick-text" class="gimmick-text"></span>
+        </div>
+        <div id="active-flags" class="active-flags"></div>
+      </div>
+
+      <div class="top-right">
+        <button id="btn-guide" class="pill-btn" type="button" title="查看玩法速查（不会中断当前对局）">
+          <span id="ico-guide" class="btn-ico"></span>
+          <span>玩法</span>
+        </button>
+        <button id="btn-deck" class="pill-btn" type="button" title="查看双方牌库与牌型倍率">
+          <span id="ico-deck" class="btn-ico"></span>
+          <span>牌库</span>
+        </button>
+        <div id="sound-menu-wrap" class="sound-menu-wrap">
+          <button id="btn-sound" class="icon-btn" type="button" title="音量"></button>
+          <div id="sound-popover" class="sound-popover hidden">
+            <label class="vol-row" for="vol-bgm">
+              <span class="vol-label">音乐</span>
+              <input id="vol-bgm" class="ink-slider" type="range" min="0" max="100" step="5" value="75" />
+              <span id="vol-bgm-val" class="vol-val">75%</span>
+            </label>
+            <label class="vol-row" for="vol-sfx">
+              <span class="vol-label">音效</span>
+              <input id="vol-sfx" class="ink-slider" type="range" min="0" max="100" step="5" value="85" />
+              <span id="vol-sfx-val" class="vol-val">85%</span>
+            </label>
+            <button id="btn-sound-mute" class="ink-btn ink-btn-sm sound-mute-btn" type="button">全部静音</button>
+          </div>
+        </div>
+        <button id="btn-restart" class="icon-btn" type="button" title="重新开始"></button>
+      </div>
+    </header>
+
+    <!-- 2-Column Clean Workspace -->
+    <main class="duel-layout">
+      <!-- LEFT RAIL: Big Rival Girl Portrait + Hearts + Items -->
+      <aside class="side-rail">
+        <div class="momo-card">
+          <div class="rail-head">
+            <div class="rival-title-group">
+              <span id="rival-name" class="rail-name">阿桃</span>
+              <span id="rival-epithet" class="rival-epithet hidden">小恶魔</span>
+            </div>
+            <div id="rival-hearts" class="hearts-row"></div>
+          </div>
+
+          <div id="rival-trait-pill" class="rival-trait-pill">
+            <span id="rival-trait-dot" class="trait-dot"></span>
+            <strong id="rival-trait-name">暗牌加料</strong>
+          </div>
+
+          <button id="btn-poke-rival" class="momo-btn rail-momo-btn" type="button" title="戳戳她">
+            <span id="rival-halo" class="momo-halo"></span>
+            <div id="rival-art-wrap" class="rival-art-wrap momo-bob"></div>
+          </button>
+
+          <div id="rival-bubble" class="speech-bubble">准备好了吗？</div>
+        </div>
+
+        <div class="player-rail-card">
+          <div class="rail-head">
+            <div id="player-hearts" class="hearts-row"></div>
+            <span id="chips-pill" class="chips-pill" title="筹码">
+              <span id="ico-chips" class="btn-ico"></span>
+              <strong id="chips-num">0</strong>
+            </span>
+          </div>
+          <div class="charms-row-wrap">
+            <div id="charms-strip" class="charms-strip"></div>
+          </div>
+          <div id="items-list" class="items-list"></div>
+        </div>
+      </aside>
+
+      <!-- RIGHT ARENA: Rival 3 Slots vs Player 3 Slots + Hand -->
+      <section class="clash-arena">
+        <div class="board-mat">
+          <div id="target-bar" class="floating-target-pill hidden">
+            <span id="target-bar-text"></span>
+            <button id="btn-cancel-mode" class="ink-btn ink-btn-sm" type="button">×</button>
+          </div>
+          <!-- ROW 1: Rival's 3-Card Clash Line -->
+          <div class="line-row momo-line-row">
+            <div class="row-score-col">
+              <span id="rival-row-tag" class="row-tag hidden">阿桃出牌</span>
+              <div id="rival-score-box" class="score-pill score-momo">
+                <div class="score-formula">
+                  <span id="rival-pts-chip" class="formula-pts">0</span>
+                  <span class="formula-x">×</span>
+                  <span id="rival-mult-chip" class="formula-mult">1.0×</span>
+                </div>
+                <div class="score-total-row">
+                  <strong id="rival-score-num">0</strong>
+                  <span id="rival-score-suffix" class="score-suffix">+ ?</span>
+                </div>
+              </div>
+            </div>
+            <div class="slots-trio" id="rival-slots">
+              <div id="rival-slot-0" class="clash-slot"><div class="slot-inner"></div><div class="pop-anchor"></div></div>
+              <span id="rival-arrow-0" class="flow-arrow">→</span>
+              <div id="rival-slot-1" class="clash-slot"><div class="slot-inner"></div><div class="pop-anchor"></div></div>
+              <span id="rival-arrow-1" class="flow-arrow">→</span>
+              <div id="rival-slot-2" class="clash-slot"><div class="slot-inner"></div><div class="pop-anchor"></div></div>
+            </div>
+          </div>
+
+          <!-- CENTER VS STRIP -->
+          <div class="vs-strip">
+            <button id="btn-draw-pile" class="draw-pile-pill" type="button" title="牌堆">
+              <span id="ico-draw-pile" class="btn-ico"></span>
+              <strong id="draw-pile-num">0</strong>
+            </button>
+            <div id="combo-chips" class="combo-chips"></div>
+
+            <div class="vs-controls">
+              <button id="btn-reroll" class="ink-btn ink-btn-sm" type="button" title="换掉选中牌（不选则全换）">
+                <span id="ico-reroll" class="btn-ico"></span>
+                <span id="btn-reroll-text">2</span>
+              </button>
+              <button id="btn-eco" class="ink-btn ink-btn-amber ink-btn-sm" type="button" title="让一手 -1♥">
+                <span id="ico-eco" class="btn-ico"></span>
+                <span id="btn-eco-text">让一手</span>
+              </button>
+              <button id="btn-clash" class="ink-btn ink-btn-coral ink-btn-md" type="button" disabled>
+                <span id="btn-clash-text">拼点</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- ROW 2: Player's 3-Card Clash Line -->
+          <div class="line-row player-line-row">
+            <div class="row-score-col">
+              <span class="row-tag hidden">你的出牌</span>
+              <div id="player-score-box" class="score-pill score-player">
+                <div class="score-formula">
+                  <span id="player-pts-chip" class="formula-pts">0</span>
+                  <span class="formula-x">×</span>
+                  <span id="player-mult-chip" class="formula-mult">1.0×</span>
+                </div>
+                <div class="score-total-row">
+                  <strong id="player-score-num">0</strong>
+                  <span id="player-score-suffix" class="score-suffix"></span>
+                </div>
+              </div>
+            </div>
+            <div class="slots-trio" id="player-slots">
+              <div id="player-slot-0" class="clash-slot"><span class="slot-idx">1</span><div class="slot-inner"></div><div class="pop-anchor"></div></div>
+              <button id="player-arrow-0" class="flow-arrow is-swap-btn" type="button" title="点击互换 1 号与 2 号位">→</button>
+              <div id="player-slot-1" class="clash-slot"><span class="slot-idx">2</span><div class="slot-inner"></div><div class="pop-anchor"></div></div>
+              <button id="player-arrow-1" class="flow-arrow is-swap-btn" type="button" title="点击互换 2 号与 3 号位">→</button>
+              <div id="player-slot-2" class="clash-slot"><span class="slot-idx">3</span><div class="slot-inner"></div><div class="pop-anchor"></div></div>
+            </div>
+          </div>
+
+          <!-- Dramatic Clash Result Toast -->
+          <div id="clash-banner" class="clash-banner hidden">
+            <div id="clash-banner-score" class="clash-banner-score">180 VS 92</div>
+            <div id="clash-banner-sub" class="clash-banner-sub">拼点胜出！</div>
+          </div>
+
+          <!-- Animated Rival Skill Trigger Cut-In Popup (Zero Board Squeeze!) -->
+          <div id="trait-popup" class="trait-popup hidden" aria-live="polite">
+            <img id="trait-popup-avatar" src="assets/momo_smug.png" alt="" class="trait-popup-avatar" />
+            <div class="trait-popup-body">
+              <span id="trait-popup-tag" class="trait-popup-tag">技能触发</span>
+              <p id="trait-popup-text" class="trait-popup-text"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- ROW 3: Your 5 Hand Cards -->
+        <div id="hand-dock" class="hand-dock">
+          <div id="hand-cards" class="hand-cards"></div>
+        </div>
+      </section>
+    </main>
+  </section>
+
+  <!-- OVERLAY 1: POST-STAGE CHIP SHOP & DESK CHARMS WORKSHOP -->
+  <div id="overlay-reward" class="overlay-backdrop hidden">
+    <div class="overlay-box reward-box shop-box">
+      <div class="reward-head">
+        <div>
+          <h2 id="reward-title" class="reward-title">小店</h2>
+          <p id="reward-sub" class="reward-sub hidden"></p>
+          <div id="shop-payout-pills" class="shop-payout-pills"></div>
+        </div>
+        <div class="shop-head-right">
+          <div class="shop-chips-badge">
+            <span id="ico-shop-chips" class="btn-ico"></span>
+            <strong id="shop-chips-num">0</strong>
+          </div>
+          <button id="btn-shop-reroll" class="ink-btn ink-btn-sm" type="button">
+            <span id="ico-shop-reroll" class="btn-ico"></span>
+            <span id="btn-shop-reroll-text">刷新 (4)</span>
+          </button>
+          <button id="btn-next-stage" class="ink-btn ink-btn-coral ink-btn-md" type="button">
+            下一关 →
+          </button>
+        </div>
+      </div>
+
+      <!-- Shelf 1: Desk Charms -->
+      <div class="shop-shelf">
+        <div class="shop-shelf-head">
+          <span class="shop-shelf-title">挂件</span>
+          <div id="shop-owned-charms" class="shop-owned-charms"></div>
+        </div>
+        <div id="shop-charms-row" class="shop-charms-row"></div>
+      </div>
+
+      <!-- Shelf 2: Runes + Deck Workshop -->
+      <div class="shop-shelf">
+        <div class="shop-shelf-head">
+          <span class="shop-shelf-title">符文 · 工坊</span>
+          <span id="reward-mode-hint" class="reward-mode-hint"></span>
+        </div>
+        <div id="reward-picks-row" class="reward-picks-row"></div>
+
+        <div class="reward-tools-row">
+          <button id="btn-shop-trim" class="ink-btn ink-btn-sm" type="button">
+            <span id="ico-trim" class="btn-ico"></span>
+            <span id="btn-trim-text">删牌 (8)</span>
+          </button>
+          <button id="btn-shop-recolor" class="ink-btn ink-btn-sm" type="button">
+            <span id="ico-recolor" class="btn-ico"></span>
+            <span id="btn-recolor-text">改色 (6)</span>
+          </button>
+          <div id="recolor-suits" class="recolor-suits hidden"></div>
+          <button id="btn-reward-clone" class="ink-btn ink-btn-sm hidden" type="button">
+            <span id="ico-clone" class="btn-ico"></span>
+            <span id="btn-clone-text">复制 (12)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Shelf 3: Your Deck -->
+      <div class="shop-deck-wrap">
+        <div id="shop-deck-label" class="deck-section-label">你的牌组（8 张）</div>
+        <div id="reward-deck" class="reward-deck"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- OVERLAY 2: DECK & COMBO GUIDE -->
+  <div id="overlay-deck" class="overlay-backdrop hidden">
+    <div class="overlay-box deck-box">
+      <div class="reward-head">
+        <h2 class="reward-title">牌库</h2>
+        <button id="btn-close-deck" class="ink-btn ink-btn-sm" type="button">关闭</button>
+      </div>
+      <div class="combo-guide">
+        <span class="fm-pill"><strong>双花</strong> <em class="fm-mult">+0.5×</em></span>
+        <span class="fm-pill"><strong>同花</strong> <em class="fm-mult">+1.2×</em></span>
+        <span class="fm-pill"><strong>对子</strong> <em class="fm-mult">+0.8×</em></span>
+        <span class="fm-pill"><strong>三条</strong> <em class="fm-mult">+2.5×</em></span>
+        <span class="fm-pill"><strong>递增（左到右）</strong> <em class="fm-mult">+0.6×</em></span>
+        <span class="fm-pill"><strong>递减（左到右）</strong> <em class="fm-pts">+18 点</em></span>
+        <span class="fm-pill"><strong>对称（1=3）</strong> <em class="fm-mult">+0.8×</em></span>
+        <span class="fm-pill"><strong>等差（同间隔）</strong> <em class="fm-mult">+1.3×</em></span>
+        <span class="fm-pill"><strong>连顺（连续 +1）</strong> <em class="fm-mult">+1.6×</em></span>
+        <span class="fm-pill guide-hot"><strong>2 倍碾压</strong> 分数 ≥ 对手 2 倍直接扣 2 心</span>
+        <span class="fm-pill guide-hot"><strong>让一手</strong> 只扣 1 心，换 <em class="fm-chip">+5 筹码</em> 与下轮 <em class="fm-mult">+1.0×</em></span>
+      </div>
+      <div class="deck-section-label">你的牌库</div>
+      <div id="modal-player-deck" class="modal-deck-row"></div>
+      <div id="modal-rival-deck-label" class="deck-section-label">对手的牌库</div>
+      <div id="modal-rival-deck" class="modal-deck-row"></div>
+    </div>
+  </div>
+
+  <!-- OVERLAY 3: VICTORY / GAME OVER -->
+  <div id="overlay-end" class="overlay-backdrop hidden">
+    <div class="overlay-box end-box">
+      <div id="end-art-wrap" class="end-art-wrap momo-bob"></div>
+      <h2 id="end-title" class="end-title">六关通关</h2>
+      <p id="end-line" class="end-line">打得漂亮。</p>
+      <div id="end-stats" class="end-stats"></div>
+      <div id="end-actions" class="end-actions"></div>
+    </div>
+  </div>
+
+  <!-- INTERACTIVE SPOTLIGHT TUTORIAL LAYER (Dimmed backdrop + gliding cutout!) -->
+  <div id="tut-layer" class="tut-layer hidden" aria-live="polite">
+    <div id="tut-mask-top" class="tut-shield"></div>
+    <div id="tut-mask-bottom" class="tut-shield"></div>
+    <div id="tut-mask-left" class="tut-shield"></div>
+    <div id="tut-mask-right" class="tut-shield"></div>
+    <div id="tut-hole" class="tut-hole"></div>
+
+    <div id="tut-popover" class="tut-popover">
+      <div id="tut-arrow" class="tut-arrow"></div>
+      <div class="tut-pop-head">
+        <img id="tut-avatar" src="assets/momo_idle.png" alt="阿桃" class="tut-avatar" />
+        <div class="tut-pop-meta">
+          <strong id="tut-title" class="tut-title">拿起符文</strong>
+          <div id="tut-dots" class="tut-dots"></div>
+        </div>
+        <button id="btn-tutorial-skip" class="tut-skip-btn" type="button">跳过</button>
+      </div>
+      <p id="tut-body" class="tut-body">点这枚红章！</p>
+      <p id="tut-sub" class="tut-sub hidden"></p>
+    </div>
+  </div>
+
+  <!-- TUTORIAL GRADUATION POPUP (Clean Compact Card!) -->
+  <div id="overlay-tut-done" class="overlay-backdrop hidden">
+    <div class="overlay-box tut-done-box">
+      <img src="assets/momo_victory.png" alt="阿桃" class="tut-done-img momo-bob" />
+      <h2 class="tut-done-title">上手啦</h2>
+      <p id="tut-done-body" class="tut-done-body">接下来按自己的节奏打完六关吧。</p>
+      <button id="btn-tutorial-done" class="ink-btn ink-btn-coral ink-btn-md" type="button">开打</button>
+    </div>
+  </div>
+
+  <!-- OVERLAY 4: MID-RUN QUICK GUIDE (Never interrupts or resets your run!) -->
+  <div id="overlay-guide" class="overlay-backdrop hidden">
+    <div class="overlay-box guide-box">
+      <div class="reward-head">
+        <h2 class="reward-title">速查</h2>
+        <button id="btn-close-guide" class="ink-btn ink-btn-coral ink-btn-sm" type="button">返回</button>
+      </div>
+      <div id="guide-cards" class="guide-cards"></div>
+      <div class="guide-foot">
+        <button id="btn-replay-tutorial" class="tut-skip-btn" type="button">重玩教程</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- OVERLAY 5: SAFE RESTART CONFIRM (Prevents accidental run wipes!) -->
+  <div id="overlay-restart" class="overlay-backdrop hidden">
+    <div class="overlay-box confirm-box">
+      <h2 class="confirm-title">重开本局？</h2>
+      <p id="restart-warn-text" class="confirm-desc">当前进度将清空。</p>
+      <div class="end-actions">
+        <button id="btn-cancel-restart" class="ink-btn ink-btn-coral ink-btn-md" type="button">继续</button>
+        <button id="btn-confirm-restart" class="ink-btn ink-btn-md" type="button">重开</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="tooltip" class="ink-tooltip hidden"></div>
+
+  <script type="module" src="src/main.js?v=26"></script>
+</body>
+</html>
