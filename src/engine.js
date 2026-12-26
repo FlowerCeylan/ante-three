@@ -23,6 +23,7 @@ import {
   MAX_CHARMS,
   MIN_DECK_SIZE,
   SHOP_COSTS,
+  DIFFICULTIES,
   getStageConfig,
 } from './data.js';
 
@@ -76,6 +77,11 @@ export function cloneCardData(orig) {
 }
 
 export function createNewRun(rng = Math.random, opts = {}) {
+  const difficultyId = (opts && opts.difficulty && DIFFICULTIES[opts.difficulty])
+    ? opts.difficulty
+    : 'hard';
+  const difficultyConfig = DIFFICULTIES[difficultyId];
+
   const state = {
     stage: 1,
     clashIndex: 0,
@@ -84,6 +90,9 @@ export function createNewRun(rng = Math.random, opts = {}) {
     rival: RIVALS.momo,
     endlessUnlocked: false,
     tutorialMode: Boolean(opts && opts.tutorial),
+    difficulty: difficultyId,
+    difficultyConfig,
+    startDraft: null,
 
     playerDeck: STARTER_CARDS.map((c) => createCard(c.baseValue, c.suit)),
     rivalDeck: [],
@@ -144,7 +153,21 @@ export function createNewRun(rng = Math.random, opts = {}) {
     pokeCount: 0,
   };
 
-  startStage(state, 1, rng);
+  if (!state.tutorialMode && (state.difficultyConfig.startCharmDraft || state.difficultyConfig.startRuneDraft)) {
+    const cfg = state.stageConfig;
+    const pHp = cfg.playerHp ?? cfg.hp;
+    const rHp = cfg.rivalHp ?? cfg.hp;
+    state.playerHp = pHp;
+    state.playerMaxHp = pHp;
+    state.rivalHp = rHp;
+    state.rivalMaxHp = rHp;
+    state.rivalDeck = cfg.rivalDeckSpec.map((c) => createCard(c.baseValue, c.suit, c.runes));
+    state.rivalMood = 'idle';
+    state.rivalLine = cfg.introLine;
+    openStartDraft(state, rng);
+  } else {
+    startStage(state, 1, rng);
+  }
   return state;
 }
 
@@ -1243,6 +1266,82 @@ function buildRuneOffers(stage, rng) {
     price: SHOP_COSTS.rune[RUNES[id].rarity] || 7,
     sold: false,
   }));
+}
+
+export function openStartDraft(state, rng = Math.random) {
+  const cfg = state.difficultyConfig || DIFFICULTIES.normal;
+  state.phase = 'start_draft';
+  state.shop = null;
+  state.reward = null;
+
+  const charmOffers = cfg.startCharmDraft
+    ? rollCharmOffers(3, 1, state.charms, rng).map((o) => ({ ...o, price: 0, free: true, picked: false }))
+    : [];
+  const runeOffers = cfg.startRuneDraft
+    ? rollRuneChoices(3, 1, rng).map((id) => ({ id, price: 0, free: true, picked: false }))
+    : [];
+
+  state.startDraft = {
+    allowCharm: Boolean(cfg.startCharmDraft),
+    allowRune: Boolean(cfg.startRuneDraft),
+    charmOffers,
+    runeOffers,
+    charmPicked: !cfg.startCharmDraft,
+    charmPickedIdx: null,
+    runePicked: !cfg.startRuneDraft,
+    runePickedIdx: null,
+    mode: null,
+    selectedRuneIdx: null,
+  };
+  return state.startDraft;
+}
+
+export function pickStartDraftCharm(state, offerIdx) {
+  const draft = state && state.startDraft;
+  if (!draft || state.phase !== 'start_draft') return { ok: false, reason: 'no_draft' };
+  if (!draft.allowCharm || draft.charmPicked) return { ok: false, reason: 'already_picked' };
+  const offer = draft.charmOffers[offerIdx];
+  if (!offer || offer.picked) return { ok: false, reason: 'invalid' };
+  if (state.charms.length >= MAX_CHARMS) return { ok: false, reason: 'full' };
+
+  state.charms.push(offer.id);
+  offer.picked = true;
+  draft.charmPicked = true;
+  draft.charmPickedIdx = offerIdx;
+  return { ok: true, charm: CHARMS[offer.id] };
+}
+
+export function applyStartDraftRune(state, cardUid, rng = Math.random) {
+  const draft = state && state.startDraft;
+  if (!draft || state.phase !== 'start_draft') return { ok: false, reason: 'no_draft' };
+  if (!draft.allowRune || draft.runePicked) return { ok: false, reason: 'already_picked' };
+  if (draft.mode !== 'rune' || draft.selectedRuneIdx === null) return { ok: false, reason: 'no_rune' };
+
+  const offer = draft.runeOffers[draft.selectedRuneIdx];
+  const card = getCard(state.playerDeck, cardUid);
+  if (!offer || offer.picked || !card || !canSlapRune(card, offer.id)) return { ok: false, reason: 'invalid' };
+
+  slapRuneOnCard(card, offer.id, rng);
+  state.totalRunesSlapped += 1;
+  offer.picked = true;
+  draft.runePicked = true;
+  draft.runePickedIdx = draft.selectedRuneIdx;
+  draft.mode = null;
+  draft.selectedRuneIdx = null;
+  return { ok: true, rune: RUNES[offer.id], card };
+}
+
+export function isStartDraftComplete(state) {
+  return Boolean(state && state.startDraft && state.startDraft.charmPicked && state.startDraft.runePicked);
+}
+
+export function finishStartDraft(state, rng = Math.random) {
+  if (!state || state.phase !== 'start_draft' || !isStartDraftComplete(state)) {
+    return { ok: false, reason: 'incomplete' };
+  }
+  state.startDraft = null;
+  startStage(state, 1, rng);
+  return { ok: true };
 }
 
 export function openReward(state, overkillBonus = false, rng = Math.random) {

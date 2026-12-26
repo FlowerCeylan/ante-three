@@ -18,6 +18,41 @@ export const SHOP_COSTS = {
   rerollStep: 2,
 };
 
+export const DIFFICULTIES = {
+  easy: {
+    id: 'easy',
+    name: '简单',
+    color: '#20b486',
+    bg: '#e6f9f2',
+    startCharmDraft: true,
+    startRuneDraft: true,
+    desc: '开局三选一挂件 + 三选一符文',
+    shortDesc: '三选一挂件 + 三选一符文',
+  },
+  normal: {
+    id: 'normal',
+    name: '普通',
+    color: '#f59f00',
+    bg: '#fff4d6',
+    startCharmDraft: false,
+    startRuneDraft: true,
+    desc: '开局三选一符文',
+    shortDesc: '三选一符文',
+  },
+  hard: {
+    id: 'hard',
+    name: '困难',
+    color: '#ef476f',
+    bg: '#ffe5ec',
+    startCharmDraft: false,
+    startRuneDraft: false,
+    desc: '无开局补给（原版挑战）',
+    shortDesc: '无开局补给',
+  },
+};
+
+export const DIFFICULTY_ORDER = ['easy', 'normal', 'hard'];
+
 // ----------------------------------------------------------------------------
 // 16 Build-Defining Desk Charms ("桌边挂件" — Balatro Jokers × StS Relics!)
 // ----------------------------------------------------------------------------

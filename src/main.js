@@ -17,6 +17,8 @@ import {
   MAX_ITEMS,
   MAX_CHARMS,
   MIN_DECK_SIZE,
+  DIFFICULTIES,
+  DIFFICULTY_ORDER,
   getStageConfig,
 } from './data.js';
 import {
@@ -36,6 +38,10 @@ import {
   foldForEco,
   resolveClash,
   openReward,
+  pickStartDraftCharm,
+  applyStartDraftRune,
+  isStartDraftComplete,
+  finishStartDraft,
   buyShopCharm,
   sellOwnedCharm,
   applyRewardRune,
@@ -120,24 +126,52 @@ let ecoArmTimer = null;
 let replayTutArmed = false;
 let tutorialStep = null; // null | 0(build_line) | 1(use_peek) | 2(clash_or_eco) | 3(done)
 let tutorialLastAction = null; // 'clash' | 'eco'
+let selectedDifficulty = 'normal';
 
 // ============================================================================
 // PERSISTENT 5-GIRL CONQUEST TROPHY STORAGE
 // ============================================================================
+function emptyDiffStats() {
+  return { easy: 0, normal: 0, hard: 0 };
+}
+
 function loadProgress() {
+  const defaults = {
+    conquered: [],
+    bestScore: 0,
+    clears: 0,
+    tutorialDone: false,
+    clearsByDifficulty: emptyDiffStats(),
+    bestScoreByDifficulty: emptyDiffStats(),
+    preferredDifficulty: 'normal',
+  };
   try {
-    if (typeof localStorage === 'undefined') return { conquered: [], bestScore: 0, clears: 0, tutorialDone: false };
+    if (typeof localStorage === 'undefined') return defaults;
     const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
-    if (!raw) return { conquered: [], bestScore: 0, clears: 0, tutorialDone: false };
+    if (!raw) return defaults;
     const parsed = JSON.parse(raw);
+    const cbd = parsed.clearsByDifficulty || {};
+    const bbd = parsed.bestScoreByDifficulty || {};
+    const pref = DIFFICULTIES[parsed.preferredDifficulty] ? parsed.preferredDifficulty : 'normal';
     return {
       conquered: Array.isArray(parsed.conquered) ? parsed.conquered : [],
       bestScore: Number(parsed.bestScore) || 0,
       clears: Number(parsed.clears) || 0,
       tutorialDone: Boolean(parsed.tutorialDone),
+      clearsByDifficulty: {
+        easy: Number(cbd.easy) || 0,
+        normal: Number(cbd.normal) || 0,
+        hard: Number(cbd.hard) || 0,
+      },
+      bestScoreByDifficulty: {
+        easy: Number(bbd.easy) || 0,
+        normal: Number(bbd.normal) || 0,
+        hard: Number(bbd.hard) || 0,
+      },
+      preferredDifficulty: pref,
     };
   } catch {
-    return { conquered: [], bestScore: 0, clears: 0, tutorialDone: false };
+    return defaults;
   }
 }
 
@@ -171,8 +205,16 @@ function recordProgressFromState(st, isAllClear = false) {
     prog.bestScore = st.bestScore;
     changed = true;
   }
+  const diffId = (st.difficulty && DIFFICULTIES[st.difficulty]) ? st.difficulty : 'hard';
+  if (!prog.bestScoreByDifficulty) prog.bestScoreByDifficulty = emptyDiffStats();
+  if (!prog.clearsByDifficulty) prog.clearsByDifficulty = emptyDiffStats();
+  if (st.bestScore > (prog.bestScoreByDifficulty[diffId] || 0)) {
+    prog.bestScoreByDifficulty[diffId] = st.bestScore;
+    changed = true;
+  }
   if (isAllClear) {
     prog.clears += 1;
+    prog.clearsByDifficulty[diffId] = (prog.clearsByDifficulty[diffId] || 0) + 1;
     changed = true;
   }
   if (changed) saveProgress(prog);
@@ -216,6 +258,8 @@ function init() {
   $('ico-clone').innerHTML = renderUiIconSvg('clone', 16);
 
   document.body.dataset.rival = 'momo';
+  selectedDifficulty = loadProgress().preferredDifficulty || 'normal';
+  renderTitleDifficulty();
   renderTitleTrophies();
 
   $('btn-title-momo').addEventListener('click', (e) => {
@@ -441,7 +485,15 @@ function init() {
   });
 
   $('btn-next-stage').addEventListener('click', () => {
-    if (!state || state.phase !== 'reward') return;
+    if (!state) return;
+    if (state.phase === 'start_draft') {
+      if (!isStartDraftComplete(state)) return;
+      audio.playTap(true);
+      finishStartDraft(state);
+      renderAll();
+      return;
+    }
+    if (state.phase !== 'reward') return;
     disarmEco();
     audio.playTap(true);
     startStage(state, state.stage + 1);
@@ -505,6 +557,15 @@ function init() {
       if (e.key === 'Escape') $('overlay-deck').classList.add('hidden');
       return;
     }
+    if (state.phase === 'start_draft') {
+      if ((e.key === 'Enter' || e.key === ' ') && isStartDraftComplete(state)) {
+        e.preventDefault();
+        audio.playTap(true);
+        finishStartDraft(state);
+        renderAll();
+      }
+      return;
+    }
     if (state.phase !== 'playing') return;
     if (tutorialStep !== null && tutorialStep < 3) return; // Let spotlight guide clicks cleanly!
 
@@ -548,6 +609,42 @@ function syncSoundUi() {
   $('btn-sound').innerHTML = renderUiIconSvg(muted ? 'sound_off' : 'sound_on', 19);
   const muteBtn = $('btn-sound-mute');
   if (muteBtn) muteBtn.textContent = audio.muted ? '恢复声音' : '全部静音';
+}
+
+function renderTitleDifficulty() {
+  const row = $('title-diff-row');
+  if (!row) return;
+  const prog = loadProgress();
+  const clearsMap = prog.clearsByDifficulty || emptyDiffStats();
+  row.innerHTML = '';
+
+  DIFFICULTY_ORDER.forEach((id) => {
+    const cfg = DIFFICULTIES[id];
+    const isSelected = selectedDifficulty === id;
+    const cleared = (clearsMap[id] || 0) > 0;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `diff-pill-btn ${isSelected ? 'is-selected' : ''}`;
+    btn.dataset.difficulty = id;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', isSelected ? 'true' : 'false');
+    if (isSelected) {
+      btn.style.background = cfg.bg;
+      btn.style.borderColor = '#1f1a1c';
+    }
+    btn.innerHTML = `<span>${cfg.name}</span>${cleared ? `<span class="diff-clear-check" title="已通关">✓</span>` : ''}`;
+    attachTooltip(btn, cfg.name, cfg.desc);
+    btn.addEventListener('click', () => {
+      if (selectedDifficulty === id) return;
+      selectedDifficulty = id;
+      const p = loadProgress();
+      p.preferredDifficulty = id;
+      saveProgress(p);
+      audio.playTap(true);
+      renderTitleDifficulty();
+    });
+    row.appendChild(btn);
+  });
 }
 
 function renderTitleTrophies() {
@@ -935,6 +1032,7 @@ function returnToTitle() {
   $('view-title').classList.remove('hidden');
   document.body.dataset.rival = titleRivalId;
   audio.setTheme(titleRivalId);
+  renderTitleDifficulty();
   renderTitleTrophies();
 }
 
@@ -944,9 +1042,10 @@ function launchNewRun(opts = {}) {
   hideTraitPopup();
   lastTraitAlertKey = null;
   const startTut = Boolean(opts && opts.tutorial);
+  const diffId = (opts && opts.difficulty && DIFFICULTIES[opts.difficulty]) ? opts.difficulty : selectedDifficulty;
   tutorialStep = startTut ? 0 : null;
   tutorialLastAction = null;
-  state = createNewRun(Math.random, { tutorial: startTut });
+  state = createNewRun(Math.random, { tutorial: startTut, difficulty: diffId });
   $('view-title').classList.add('hidden');
   $('view-game').classList.remove('hidden');
   $('overlay-reward').classList.add('hidden');
@@ -989,7 +1088,11 @@ function renderAll() {
   renderItems();
   renderBoard();
 
-  if (state.phase === 'reward') {
+  if (state.phase === 'start_draft') {
+    $('overlay-end').classList.add('hidden');
+    renderStartDraftOverlay();
+    $('overlay-reward').classList.remove('hidden');
+  } else if (state.phase === 'reward') {
     $('overlay-end').classList.add('hidden');
     renderRewardOverlay();
     $('overlay-reward').classList.remove('hidden');
@@ -1023,6 +1126,12 @@ function renderRoadmap() {
 }
 
 function renderGimmickAndFlags() {
+  const diffBadge = $('diff-badge');
+  if (diffBadge && state.difficultyConfig) {
+    diffBadge.textContent = state.difficultyConfig.name;
+    diffBadge.style.background = state.difficultyConfig.bg;
+    attachTooltip(diffBadge, `难度：${state.difficultyConfig.name}`, state.difficultyConfig.desc);
+  }
   const cfg = state.stageConfig;
   const pill = $('gimmick-pill');
   if (cfg.gimmickId === 'none') {
@@ -1783,11 +1892,174 @@ function spawnSlotPop(slotId, text, color, isBig = false) {
 }
 
 // ============================================================================
+// OPENING SUPPLY DRAFT (Easy / Normal — Reuses Shop Modal Cleanly!)
+// ============================================================================
+function renderStartDraftOverlay() {
+  const draft = state.startDraft;
+  if (!draft) return;
+
+  const diff = state.difficultyConfig || DIFFICULTIES.normal;
+  const box = $('shop-box');
+  if (box) box.classList.add('is-start-draft');
+
+  if ($('shop-chips-badge')) $('shop-chips-badge').classList.add('hidden');
+  if ($('btn-shop-reroll')) $('btn-shop-reroll').classList.add('hidden');
+  if ($('reward-tools-row')) $('reward-tools-row').classList.add('hidden');
+
+  $('reward-title').textContent = '开局补给';
+  $('reward-sub').textContent = '';
+  $('reward-sub').classList.add('hidden');
+  $('shop-payout-pills').innerHTML = `<span class="payout-pill" style="background:${diff.bg}">${diff.name} · ${diff.shortDesc}</span>`;
+
+  const done = isStartDraftComplete(state);
+  const nextBtn = $('btn-next-stage');
+  nextBtn.disabled = !done;
+  nextBtn.textContent = done ? '开打 →' : '请先挑选';
+
+  // Shelf 1: Free 1-of-3 Charm Draft (Easy only)
+  const charmShelf = $('shop-shelf-charms');
+  if (charmShelf) charmShelf.classList.toggle('hidden', !draft.allowCharm);
+  if ($('shop-shelf-charms-title')) $('shop-shelf-charms-title').textContent = '开局挂件 · 三选一';
+
+  const ownedWrap = $('shop-owned-charms');
+  const charmsRow = $('shop-charms-row');
+  if (draft.allowCharm) {
+    ownedWrap.innerHTML = `<span class="shop-shelf-title">${draft.charmPicked ? '1/1 已选' : '0/1 待选'}</span>`;
+    charmsRow.innerHTML = '';
+    draft.charmOffers.forEach((offer, idx) => {
+      const c = CHARMS[offer.id];
+      const isChosen = draft.charmPickedIdx === idx;
+      const isSkipped = draft.charmPicked && !isChosen;
+      const tagText = isChosen ? '✓' : (isSkipped ? '—' : '免费');
+      const tagCls = isChosen ? 'is-free' : (isSkipped ? 'is-skipped' : 'is-free');
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.disabled = draft.charmPicked;
+      btn.className = `charm-offer-btn rarity-${c.rarity} ${isChosen ? 'is-chosen' : (isSkipped ? 'is-sold' : '')}`;
+      btn.innerHTML = `
+        <span class="charm-offer-ico" style="background:${c.bg}">${renderCharmIconSvg(c.id, 26)}</span>
+        <span class="charm-offer-body">
+          <span class="charm-offer-top">
+            <strong>${c.name}</strong>
+            <span class="price-tag ${tagCls}">${tagText}</span>
+          </span>
+          <small>${formatFormulaHtml(c.desc)}</small>
+        </span>
+      `;
+      btn.addEventListener('click', (e) => {
+        const res = pickStartDraftCharm(state, idx);
+        if (!res.ok) return;
+        audio.playCharmPop(c.rarity === 'legendary');
+        spawnRing(e.clientX, e.clientY, c.color);
+        spawnBurst(e.clientX, e.clientY, [c.color, '#ffd166', '#20b486'], 18, true);
+        renderCharmsAndChips();
+        renderStartDraftOverlay();
+      });
+      charmsRow.appendChild(btn);
+    });
+  }
+
+  // Shelf 2: Free 1-of-3 Rune Draft (Easy & Normal)
+  if ($('shop-shelf-runes-title')) $('shop-shelf-runes-title').textContent = '开局符文 · 三选一';
+  const row = $('reward-picks-row');
+  row.innerHTML = '';
+  draft.runeOffers.forEach((offer, idx) => {
+    const r = RUNES[offer.id];
+    const isChosen = draft.runePickedIdx === idx;
+    const isSkipped = draft.runePicked && !isChosen;
+    const picked = !draft.runePicked && draft.mode === 'rune' && draft.selectedRuneIdx === idx;
+    const tagText = isChosen ? '✓' : (isSkipped ? '—' : '免费');
+    const tagCls = isChosen ? 'is-free' : (isSkipped ? 'is-skipped' : 'is-free');
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.disabled = draft.runePicked;
+    btn.className = `rune-choice-btn rarity-${r.rarity} ${picked ? 'is-picked' : ''} ${isChosen ? 'is-chosen' : (isSkipped ? 'is-sold' : '')}`;
+    btn.innerHTML = `
+      ${renderRuneIconSvg(offer.id, 32)}
+      <span class="rune-choice-body">
+        <span class="charm-offer-top">
+          <strong>${r.name}</strong>
+          <span class="price-tag ${tagCls}">${tagText}</span>
+        </span>
+        <small>${formatFormulaHtml(r.shortDesc)}</small>
+      </span>
+    `;
+    attachTooltip(btn, r.name, r.desc);
+    btn.addEventListener('click', () => {
+      if (draft.runePicked) return;
+      if (picked) {
+        draft.mode = null;
+        draft.selectedRuneIdx = null;
+      } else {
+        draft.mode = 'rune';
+        draft.selectedRuneIdx = idx;
+      }
+      audio.playTap(!picked);
+      renderStartDraftOverlay();
+    });
+    row.appendChild(btn);
+  });
+
+  // Action Hint
+  const hint = $('reward-mode-hint');
+  if (draft.mode === 'rune' && draft.selectedRuneIdx !== null) {
+    const offer = draft.runeOffers[draft.selectedRuneIdx];
+    hint.textContent = `点下方一张牌贴上【${RUNES[offer.id].name}】`;
+  } else if (!draft.charmPicked && !draft.runePicked) {
+    hint.textContent = '免费挑选 1 枚挂件和 1 枚符文';
+  } else if (!draft.charmPicked) {
+    hint.textContent = '再挑 1 枚免费挂件即可开打';
+  } else if (!draft.runePicked) {
+    hint.textContent = '挑 1 枚免费符文贴到下方牌上';
+  } else {
+    hint.textContent = '准备就绪，点击「开打 →」进入第 1 关';
+  }
+
+  // Shelf 3: Starter Deck
+  $('shop-deck-label').textContent = `牌组 ${state.playerDeck.length}`;
+  const deckEl = $('reward-deck');
+  deckEl.innerHTML = '';
+  state.playerDeck.forEach((card) => {
+    let target = false;
+    let disabled = false;
+    if (!draft.runePicked && draft.mode === 'rune' && draft.selectedRuneIdx !== null) {
+      const offer = draft.runeOffers[draft.selectedRuneIdx];
+      target = Boolean(offer && canSlapRune(card, offer.id));
+      disabled = !target;
+    }
+    const el = buildCardElement(card, { isStatic: !target, slapTarget: target, slapDisabled: disabled });
+    if (target) {
+      el.addEventListener('click', (e) => {
+        const res = applyStartDraftRune(state, card.uid);
+        if (res.ok) {
+          audio.playRuneSlap(res.rune.rarity === 'legendary');
+          spawnRing(e.clientX, e.clientY, res.rune.color);
+          spawnBurst(e.clientX, e.clientY, [res.rune.color, '#ffd166', '#ef476f'], 18, true);
+          renderStartDraftOverlay();
+        }
+      });
+    }
+    deckEl.appendChild(el);
+  });
+}
+
+// ============================================================================
 // POST-STAGE CHIP SHOP & DESK CHARMS WORKSHOP ("牌桌小店" v2.3)
 // ============================================================================
 function renderRewardOverlay() {
   const shop = state.shop;
   if (!shop) return;
+
+  const box = $('shop-box');
+  if (box) box.classList.remove('is-start-draft');
+  if ($('shop-chips-badge')) $('shop-chips-badge').classList.remove('hidden');
+  if ($('btn-shop-reroll')) $('btn-shop-reroll').classList.remove('hidden');
+  if ($('shop-shelf-charms')) $('shop-shelf-charms').classList.remove('hidden');
+  if ($('reward-tools-row')) $('reward-tools-row').classList.remove('hidden');
+  if ($('shop-shelf-charms-title')) $('shop-shelf-charms-title').textContent = '挂件';
+  if ($('shop-shelf-runes-title')) $('shop-shelf-runes-title').textContent = '符文 · 工坊';
 
   const nextCfg = getStageConfig(state.stage + 1);
   const nextRival = RIVALS[nextCfg.rivalId];
@@ -1795,6 +2067,7 @@ function renderRewardOverlay() {
   $('reward-title').textContent = '小店';
   $('reward-sub').textContent = '';
   $('reward-sub').classList.add('hidden');
+  $('btn-next-stage').disabled = false;
   $('btn-next-stage').textContent = `${nextRival.name} →`;
   $('shop-chips-num').textContent = state.chips;
   $('chips-num').textContent = state.chips;
@@ -2062,6 +2335,7 @@ function renderEndOverlay() {
   $('end-line').textContent = state.rivalLine;
 
   $('end-stats').innerHTML = `
+    <div class="stat-pill"><small>难度</small><strong>${(state.difficultyConfig && state.difficultyConfig.name) || '困难'}</strong></div>
     <div class="stat-pill"><small>最高单轮</small><strong>${state.bestScore.toLocaleString()}</strong></div>
     <div class="stat-pill"><small>击败对手</small><strong>${state.conqueredThisRun.length} / 5</strong></div>
     <div class="stat-pill"><small>贴过符文</small><strong>${state.totalRunesSlapped}</strong></div>

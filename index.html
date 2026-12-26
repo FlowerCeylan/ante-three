@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ante Three</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'><path d='M18 31C9.5 24.5 4.5 18.8 4.5 12.8 4.5 8.4 8 5 12.2 5c2.6 0 4.7 1.5 5.8 3.7C19.1 6.5 21.2 5 23.8 5 28 5 31.5 8.4 31.5 12.8 31.5 18.8 26.5 24.5 18 31Z' fill='%23ef476f' stroke='%231f1a1c' stroke-width='2.8'/></svg>" />
-  <link rel="stylesheet" href="styles.css?v=26" />
+  <link rel="stylesheet" href="styles.css?v=27" />
 </head>
 <body>
   <canvas id="fx-canvas" class="fx-canvas" aria-hidden="true"></canvas>
@@ -23,6 +23,8 @@
 
       <h1 class="title-name">Ante Three</h1>
       <p id="title-sub" class="title-sub is-empty"></p>
+
+      <div id="title-diff-row" class="title-diff-row" role="radiogroup" aria-label="难度选择"></div>
 
       <div class="title-cta-row">
         <button id="btn-start" class="ink-btn ink-btn-coral ink-btn-xl" type="button">
@@ -48,6 +50,7 @@
     <header class="top-bar">
       <div class="top-left">
         <div id="stage-roadmap" class="stage-roadmap"></div>
+        <span id="diff-badge" class="diff-badge">普通</span>
         <div id="gimmick-pill" class="gimmick-pill hidden">
           <span id="gimmick-tag" class="gimmick-tag"></span>
           <span id="gimmick-text" class="gimmick-text"></span>
@@ -231,7 +234,7 @@
 
   <!-- OVERLAY 1: POST-STAGE CHIP SHOP & DESK CHARMS WORKSHOP -->
   <div id="overlay-reward" class="overlay-backdrop hidden">
-    <div class="overlay-box reward-box shop-box">
+    <div id="shop-box" class="overlay-box reward-box shop-box">
       <div class="reward-head">
         <div>
           <h2 id="reward-title" class="reward-title">小店</h2>
@@ -239,7 +242,7 @@
           <div id="shop-payout-pills" class="shop-payout-pills"></div>
         </div>
         <div class="shop-head-right">
-          <div class="shop-chips-badge">
+          <div id="shop-chips-badge" class="shop-chips-badge">
             <span id="ico-shop-chips" class="btn-ico"></span>
             <strong id="shop-chips-num">0</strong>
           </div>
@@ -254,9 +257,9 @@
       </div>
 
       <!-- Shelf 1: Desk Charms -->
-      <div class="shop-shelf">
+      <div id="shop-shelf-charms" class="shop-shelf">
         <div class="shop-shelf-head">
-          <span class="shop-shelf-title">挂件</span>
+          <span id="shop-shelf-charms-title" class="shop-shelf-title">挂件</span>
           <div id="shop-owned-charms" class="shop-owned-charms"></div>
         </div>
         <div id="shop-charms-row" class="shop-charms-row"></div>
@@ -265,12 +268,12 @@
       <!-- Shelf 2: Runes + Deck Workshop -->
       <div class="shop-shelf">
         <div class="shop-shelf-head">
-          <span class="shop-shelf-title">符文 · 工坊</span>
+          <span id="shop-shelf-runes-title" class="shop-shelf-title">符文 · 工坊</span>
           <span id="reward-mode-hint" class="reward-mode-hint"></span>
         </div>
         <div id="reward-picks-row" class="reward-picks-row"></div>
 
-        <div class="reward-tools-row">
+        <div id="reward-tools-row" class="reward-tools-row">
           <button id="btn-shop-trim" class="ink-btn ink-btn-sm" type="button">
             <span id="ico-trim" class="btn-ico"></span>
             <span id="btn-trim-text">删牌 (8)</span>
@@ -394,6 +397,6 @@
 
   <div id="tooltip" class="ink-tooltip hidden"></div>
 
-  <script type="module" src="src/main.js?v=26"></script>
+  <script type="module" src="src/main.js?v=27"></script>
 </body>
 </html>
